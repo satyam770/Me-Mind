@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Orbit Mind</string>
+    <string name="title_activity_main">Orbit Mind</string>
+    <string name="package_name">com.satyamvig.orbitmind</string>
+    <string name="custom_url_scheme">com.satyamvig.orbitmind</string>
+</resources>

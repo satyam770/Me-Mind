@@ -1,82 +1,60 @@
-# 🧠 mind. — Second Brain App
+# Orbit Mind — Android app
 
-A minimal, AI-powered "save everything" app. Paste URLs or write notes — Claude auto-tags and summarizes everything.
+Your private "save everything" app. Save links, notes, quotes and images (or share them to Orbit Mind from any app), and AI gives each one a title, summary, tags and colour.
 
-## Stack
-- **Next.js 14** (App Router)
-- **Tailwind CSS**
-- **Supabase** (PostgreSQL)
-- **Claude AI** (Haiku for speed)
+**Stack:** Vite (web UI) → Capacitor (Android app) · Supabase (sign-in, database, image storage, AI function) · Claude (tagging)
 
 ---
 
-## Setup in 5 Steps
+## Setup (about 15 minutes, once)
 
-### 1. Install dependencies
-```bash
+### 1. Supabase project
+1. Go to **supabase.com** → New project. Any name; region **Mumbai (ap-south-1)**.
+2. **SQL Editor** → New query → paste all of `supabase/schema.sql` → **Run**.
+3. **Authentication → Sign In / Providers → Email** → turn **off** "Confirm email" (it's your personal app, so you can sign up instantly).
+4. **Project Settings → API** → keep the **Project URL** and the **anon / publishable key** handy.
+
+### 2. AI function
+1. Get a Claude API key at **console.anthropic.com** → API Keys. Add a little credit; each saved item costs a fraction of a rupee.
+2. Supabase → **Edge Functions → Secrets** → add `ANTHROPIC_API_KEY` = your key.
+3. **Edge Functions → Deploy a new function → Via Editor** → name it exactly **`enrich`** → replace the sample code with all of `supabase/functions/enrich/index.ts` → **Deploy**.
+
+### 3. Build the APK on GitHub
+1. On github.com, create a **new repository** (e.g. `orbit-mind`; private is fine).
+2. Click **"uploading an existing file"** and drag in **everything inside this folder**, including the hidden `.github` folder. (On a Mac, press Cmd + Shift + . in Finder to show hidden folders.) Commit.
+3. Open the **Actions** tab. "Build Android APK" runs on its own and takes about 6–8 minutes.
+4. When it turns green, open **Releases** (right side of the repo page) → **OrbitMind.apk**. Open that page on your phone, download, and install. Android will ask you to allow installs from your browser once.
+
+### 4. First launch
+Paste your Supabase **Project URL** and **anon key** → Connect → create your account. That's it.
+
+> Optional: add repository secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions) and the app will skip the Connect screen.
+
+---
+
+## Using it
+- **Share → Orbit Mind** from Instagram, YouTube, Chrome, Gallery and more. It saves and closes in about a second, and AI finishes the tagging in the background.
+- Links get the page's real title, description and cover image when the site provides them.
+- Search by word, tag or colour, filter by type, star items for **Top of mind**, and tap **Serendipity** to bring back something old.
+
+## Updating the app
+Change any file on GitHub → a new APK appears in Releases → install it over the old one. Your data stays, because it lives in Supabase.
+
+## Local development (optional)
+```
 npm install
+npm run dev          # web version in the browser
+npm run sync         # build + copy into android/ (then open android/ in Android Studio)
 ```
 
-### 2. Create Supabase project
-1. Go to [supabase.com](https://supabase.com) → New Project
-2. Open **SQL Editor** → paste contents of `supabase-schema.sql` → Run
-3. Go to **Settings → API** → copy:
-   - `Project URL`
-   - `service_role` key (under "Project API keys")
+## Files
+| Path | What it is |
+|---|---|
+| `src/main.js`, `src/style.css`, `index.html` | The app |
+| `supabase/schema.sql` | Database table, privacy rules and image bucket |
+| `supabase/functions/enrich/index.ts` | AI tagging + link previews |
+| `android/` | Android project (share target, icons, signing key) |
+| `.github/workflows/android.yml` | Builds the APK automatically |
+| `assets/` | Source images for the icon and splash screen |
 
-### 3. Get Anthropic API key
-1. Go to [console.anthropic.com](https://console.anthropic.com)
-2. Create API key → copy it
-
-### 4. Set environment variables
-```bash
-cp .env.local.example .env.local
-```
-Edit `.env.local`:
-```
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJ...
-ANTHROPIC_API_KEY=sk-ant-...
-```
-
-### 5. Run locally
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000)
-
----
-
-## Deploy to Vercel
-
-```bash
-npm i -g vercel
-vercel
-
-# Add env vars:
-vercel env add NEXT_PUBLIC_SUPABASE_URL
-vercel env add SUPABASE_SERVICE_ROLE_KEY
-vercel env add ANTHROPIC_API_KEY
-
-# Redeploy:
-vercel --prod
-```
-
----
-
-## Features
-- ✅ Paste any URL (YouTube, Instagram, articles)
-- ✅ Write plain text notes
-- ✅ AI extracts title, summary, tags via Claude
-- ✅ Masonry card grid layout
-- ✅ Filter by type (YouTube / Articles / Reels / Notes)
-- ✅ Full-text search across title, summary, tags
-- ✅ Mobile responsive
-- ✅ Dark theme
-
-## Roadmap
-- [ ] Auth (Supabase Auth)
-- [ ] Semantic search (pgvector embeddings)
-- [ ] Image uploads
-- [ ] Collections / folders
-- [ ] Browser extension
+The signing key in `android/app/orbit-mind.jks` keeps updates installable over each other. Keep the repo private if you ever publish to the Play Store; for that, make a new key.

@@ -1,0 +1,8 @@
+{
+  "appId": "com.satyamvig.orbitmind",
+  "appName": "Orbit Mind",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#121316"
+  }
+}

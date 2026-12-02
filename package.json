@@ -1,29 +1,25 @@
 {
-  "name": "second-brain",
-  "version": "0.1.0",
+  "name": "orbit-mind",
   "private": true,
+  "version": "1.0.0",
+  "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sync": "vite build && cap sync android"
   },
   "dependencies": {
-    "next": "14.2.3",
-    "react": "^18",
-    "react-dom": "^18",
-    "@supabase/supabase-js": "^2.43.1",
-    "@anthropic-ai/sdk": "^0.20.9"
+    "@capacitor/android": "7.6.11",
+    "@capacitor/app": "7.1.2",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@supabase/supabase-js": "2.120.0",
+    "send-intent": "7.0.0"
   },
   "devDependencies": {
-    "typescript": "^5",
-    "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
-    "tailwindcss": "^3.4.1",
-    "autoprefixer": "^10.4.19",
-    "postcss": "^8",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.3"
+    "@capacitor/assets": "3.0.5",
+    "@capacitor/cli": "7.6.11",
+    "vite": "6.4.6"
   }
 }
