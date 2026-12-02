@@ -39,6 +39,10 @@ create index if not exists items_user_created on public.items (user_id, created_
 
 alter table public.items enable row level security;
 
+-- Let signed-in people use the table through the app (rows are still limited to their own by the policies below)
+grant select, insert, update, delete on public.items to authenticated;
+revoke all on public.items from anon;
+
 drop policy if exists "own items select" on public.items;
 drop policy if exists "own items insert" on public.items;
 drop policy if exists "own items update" on public.items;

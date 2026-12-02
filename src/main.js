@@ -432,6 +432,7 @@ async function boot() {
   bind();
   const cfg = getCfg();
   if (!cfg) { show('setup'); return; }
+  if (import.meta.env.VITE_SUPABASE_URL) { $('#resetServer').hidden = true; $('#changeServer').hidden = true; }
   sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   if (await handleShare()) return;
 

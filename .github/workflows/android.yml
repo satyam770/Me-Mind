@@ -29,10 +29,6 @@ jobs:
 
       - name: Build web app
         run: npm run build
-        env:
-          # Optional: add these as repository secrets to skip the in-app "Connect" screen
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Copy into Android project
         run: npx cap sync android
