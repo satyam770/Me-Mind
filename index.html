@@ -36,7 +36,7 @@
       <button class="ghost wide" type="button" id="aSwap">New here? Create account</button>
       <p class="err" id="authErr"></p>
     </form>
-    <button class="link" id="resetServer">Change Supabase project</button>
+    <button class="textbtn" id="resetServer">Change Supabase project</button>
   </div>
 </section>
 
@@ -62,9 +62,9 @@
     </header>
 
     <form class="save" id="saveForm">
-      <textarea id="inp" rows="1" placeholder="Save anything — a link, a note, &quot;a quote, or an image" aria-label="Save something"></textarea>
-      <input type="file" id="file" accept="image/*" multiple hidden>
-      <button type="button" class="icon" id="pick" aria-label="Add image"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></button>
+      <textarea id="inp" rows="1" placeholder="Save anything — a link, a note, &quot;a quote, an image or any file" aria-label="Save something"></textarea>
+      <input type="file" id="file" multiple hidden>
+      <button type="button" class="icon" id="pick" aria-label="Add image or file"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.4 11.6 12.2 20.8a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
       <button class="primary" type="submit">Save</button>
     </form>
     <p class="status" id="status"></p>

@@ -15,6 +15,7 @@
     "@capacitor/core": "7.6.11",
     "@capacitor/filesystem": "7.1.9",
     "@supabase/supabase-js": "2.120.0",
+    "pdfjs-dist": "4.10.38",
     "send-intent": "7.0.0"
   },
   "devDependencies": {

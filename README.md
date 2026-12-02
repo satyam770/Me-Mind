@@ -33,12 +33,16 @@ Paste your Supabase **Project URL** and **anon key** → Connect → create your
 ---
 
 ## Using it
-- **Share → Orbit Mind** from Instagram, YouTube, Chrome, Gallery and more. It saves and closes in about a second, and AI finishes the tagging in the background.
-- Links get the page's real title, description and cover image when the site provides them.
+- **Share → Orbit Mind** works for anything: links, text, photos, videos, PDFs, documents, audio and more, from Instagram, YouTube, Chrome, Gallery, WhatsApp or Files. It saves and closes, and AI finishes the tagging in the background.
+- **Every save gets a thumbnail:** photos show themselves, videos get a frame with a ▶ badge and duration, PDFs show page one with the page count, YouTube links show the video thumbnail, and other links show the site's cover image. Other files get a coloured tile with the file type and size.
+- **50 MB per file** (Supabase free plan). For anything bigger, the thumbnail and details are saved, marked "preview only".
+- Small PDFs are read by the AI, so the summary and tags describe what's inside.
 - Search by word, tag or colour, filter by type, star items for **Top of mind**, and tap **Serendipity** to bring back something old.
 
 ## Updating the app
 Change any file on GitHub → a new APK appears in Releases → install it over the old one. Your data stays, because it lives in Supabase.
+
+When an update changes `supabase/schema.sql` or the `enrich` function, run the SQL again and redeploy the function. Both are safe to repeat.
 
 ## Local development (optional)
 ```

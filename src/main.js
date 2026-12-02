@@ -1,16 +1,22 @@
 import './style.css';
 import { createClient } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
+import { MAX_UPLOAD, kindOf, extOf, fmtSize, fmtDur, tileColor, videoThumb, pdfThumb } from './files.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const NATIVE = Capacitor.isNativePlatform();
 const COLORS = { red: '#e5484d', orange: '#f76b15', yellow: '#ffc53d', green: '#30a46c', teal: '#12a594', blue: '#0090ff', purple: '#8e4ec6', pink: '#e93d82', brown: '#a07553', black: '#1c1c1f', white: '#f2f1ec', grey: '#8b8d98' };
-const KINDS = [['all', 'All'], ['note', 'Notes'], ['link', 'Links'], ['image', 'Images'], ['quote', 'Quotes']];
+const KINDS = [['all', 'All'], ['note', 'Notes'], ['link', 'Links'], ['image', 'Images'], ['video', 'Videos'], ['file', 'Files'], ['quote', 'Quotes']];
+// Card colours for well-known sites when a link has no cover image
+const BRANDS = [[/instagram\.com$/, 'linear-gradient(135deg,#f58529,#dd2a7b 55%,#8134af)', 'Instagram'], [/(youtube\.com|youtu\.be)$/, '#e62117', 'YouTube'],
+  [/(twitter\.com|x\.com)$/, '#111214', 'X'], [/pinterest\./, '#d50c22', 'Pinterest'], [/linkedin\.com$/, '#0a66c2', 'LinkedIn'], [/behance\.net$/, '#1769ff', 'Behance'],
+  [/dribbble\.com$/, '#ea4c89', 'Dribbble'], [/github\.com$/, '#24292f', 'GitHub'], [/reddit\.com$/, '#ff4500', 'Reddit'], [/amazon\./, '#232f3e', 'Amazon'], [/spotify\.com$/, '#1db954', 'Spotify']];
+const brandOf = d => BRANDS.find(([re]) => re.test(d || ''));
 const CFG_KEY = 'orbit.supabase';
 
-let sb = null, user = null, items = [], urls = {}, kind = 'all', color = '', query = '', openId = null, pollTimer = null;
+let sb = null, user = null, items = [], urls = {}, fileUrls = {}, kind = 'all', color = '', query = '', openId = null, pollTimer = null;
 
 /* ---------------- config ---------------- */
 function getCfg() {
@@ -68,6 +74,10 @@ async function signAll() {
     (data || []).forEach(d => { if (d.signedUrl) urls[d.path] = d.signedUrl; });
   }
 }
+async function signFile(path) {
+  const { data } = await sb.storage.from('media').createSignedUrl(path, 60 * 60 * 6);
+  if (data?.signedUrl) { fileUrls[path] = data.signedUrl; if (openId) { $('#panel').dataset.id = ''; drawSheet(); } }
+}
 function enrich(id) {
   // Fire-and-forget: the server finishes the work even if this app closes.
   return sb.functions.invoke('enrich', { body: { id } }).catch(() => {});
@@ -93,10 +103,16 @@ async function update(id, patch) {
   const { error } = await sb.from('items').update(patch).eq('id', id);
   if (error) status('Could not save: ' + error.message);
 }
+let purgeT = null, purgeFiles = [];
 async function remove(it) {
   items = items.filter(i => i.id !== it.id); render();
   const { error } = await sb.from('items').delete().eq('id', it.id);
-  if (error) status('Could not delete: ' + error.message);
+  if (error) { status('Could not delete: ' + error.message); return; }
+  // Free the storage once the Undo window has passed
+  clearTimeout(purgeT);
+  if (purgeFiles.length) sb.storage.from('media').remove(purgeFiles);
+  purgeFiles = [it.img_path, it.file_path].filter(Boolean);
+  purgeT = setTimeout(() => { if (purgeFiles.length) sb.storage.from('media').remove(purgeFiles); purgeFiles = []; }, 6500);
 }
 
 /* ---------------- create ---------------- */
@@ -124,30 +140,84 @@ async function uploadImage(blob, name = 'Image') {
   if (error) throw error;
   return insert({ kind: 'image', img_path: path, title: name.replace(/\.[^.]+$/, '').slice(0, 60), color: s.color, color_name: s.color_name });
 }
-async function saveImage(file) {
-  if (!file || !/^image\//.test(file.type)) return;
-  status('Uploading image…');
-  try { const it = await uploadImage(file, file.name); items.unshift(it); await signAll(); render(); status(''); await enrich(it.id); schedulePoll(); }
-  catch (e) { status('Could not add image: ' + e.message); }
+// Any file: video, PDF, document, audio… Makes a thumbnail, uploads (up to 50 MB) and saves.
+async function storeFile(blob, name, type, onStep = () => {}) {
+  type = type || blob.type || 'application/octet-stream';
+  name = name || 'File.' + extOf('', type);
+  const kind = kindOf(type, name);
+  if (kind === 'image') { onStep('Uploading image…'); return uploadImage(blob, name); }
+  const id = crypto.randomUUID(), base = `${user.id}/${id}`, ext = extOf(name, type);
+  const row = { id, kind, title: name.replace(/\.[^.]+$/, '').slice(0, 80), file_name: name, file_type: type, file_size: blob.size };
+  try {
+    onStep('Making thumbnail…');
+    let t = null;
+    if (kind === 'video') { t = await videoThumb(blob); row.duration = Math.round(t.duration || 0) || null; }
+    if (kind === 'pdf') { t = await pdfThumb(blob); row.pages = t.pages; }
+    if (t && t.blob) {
+      const s = await shrink(t.blob, 1000);
+      const { error } = await sb.storage.from('media').upload(base + '-thumb.jpg', s.blob, { contentType: 'image/jpeg' });
+      if (!error) { row.img_path = base + '-thumb.jpg'; row.color = s.color; row.color_name = s.color_name; }
+    }
+  } catch { /* no thumbnail — the card shows a file-type tile instead */ }
+  if (blob.size <= MAX_UPLOAD) {
+    onStep('Uploading ' + fmtSize(blob.size) + '…');
+    const { error } = await sb.storage.from('media').upload(`${base}.${ext}`, blob, { contentType: type });
+    if (error) row.too_large = /size|large|exceed|413/i.test(error.message) ? true : (() => { throw error; })();
+    else row.file_path = `${base}.${ext}`;
+  } else row.too_large = true;
+  return insert(row);
+}
+async function saveFile(file) {
+  if (!file) return;
+  try {
+    const it = await storeFile(file, file.name, file.type, status);
+    items.unshift(it); await signAll(); render(); status(it.too_large ? 'Saved the preview — the file is over 50 MB, so it was not uploaded.' : '');
+    await enrich(it.id); schedulePoll();
+  } catch (e) { status('Could not add file: ' + e.message); }
 }
 
 /* ---------------- render ---------------- */
 function matches(it) {
-  if (kind !== 'all' && it.kind !== kind) return false;
+  if (kind !== 'all' && it.kind !== kind && !(kind === 'file' && it.kind === 'pdf')) return false;
   if (color && it.color_name !== color) return false;
   if (!query) return true;
-  const hay = [it.title, it.text, it.note, it.summary, it.url, it.domain, it.color_name, (it.tags || []).join(' ')].join(' ').toLowerCase();
+  const hay = [it.title, it.text, it.note, it.summary, it.url, it.domain, it.color_name, it.file_name, it.kind, (it.tags || []).join(' ')].join(' ').toLowerCase();
   return query.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function tile(it) {
+  // Picture-less cards still get a "thumbnail": a coloured tile with the file type or site name
+  if (it.kind === 'link') {
+    const b = brandOf(it.domain);
+    const bg = b ? b[1] : (COLORS[it.color_name] || '#2a2b31');
+    const dark = !b && (it.color_name === 'white' || it.color_name === 'yellow');
+    return `<div class="tile" style="background:${bg};${dark ? 'color:#16171b' : ''}"><span class="tile-big">${esc(b ? b[2] : (it.domain || 'link'))}</span>${b ? `<span class="tile-sub">${esc(it.domain)}</span>` : ''}</div>`;
+  }
+  const ext = extOf(it.file_name, it.file_type);
+  return `<div class="tile ftile" style="background:${tileColor(ext)}"><span class="tile-big">.${esc(ext.toUpperCase())}</span><span class="tile-sub">${esc(fmtSize(it.file_size))}</span></div>`;
+}
+function thumb(it) {
+  const src = it.img_path && urls[it.img_path];
+  let badge = '';
+  if (it.kind === 'video') badge = `<span class="badge">▶${it.duration ? ' ' + esc(fmtDur(it.duration)) : ''}</span>`;
+  if (it.kind === 'pdf') badge = `<span class="badge">PDF${it.pages ? ' · ' + it.pages + (it.pages === 1 ? ' page' : ' pages') : ''}</span>`;
+  if (it.kind === 'link' && src) { const b = brandOf(it.domain); if (b) badge = `<span class="badge">${esc(b[2])}</span>`; }
+  if (!src) {
+    if (it.kind === 'video') return `<div class="thumb">${tile(it)}${badge}</div>`;
+    if (it.kind === 'pdf' || it.kind === 'file' || it.kind === 'link') return `<div class="thumb">${tile(it)}</div>`;
+    return '';
+  }
+  return `<div class="thumb"><img src="${esc(src)}" alt="" loading="lazy">${badge}</div>`;
 }
 function card(it) {
   const tags = (it.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-  const meta = `<div class="meta">${it.pinned ? '<span class="tag pin">★ top of mind</span>' : ''}${tags}${it.enriched ? '' : '<span class="thinking">organising</span>'}</div>`;
-  const img = it.img_path && urls[it.img_path] ? `<img src="${esc(urls[it.img_path])}" alt="" loading="lazy">` : '';
+  const meta = `<div class="meta">${it.pinned ? '<span class="tag pin">★ top of mind</span>' : ''}${it.too_large ? '<span class="tag">preview only</span>' : ''}${tags}${it.enriched ? '' : '<span class="thinking">organising</span>'}</div>`;
   let body;
-  if (it.kind === 'image') body = `${img}<div class="cb"><p class="ct">${esc(it.title)}</p>${meta}</div>`;
-  else if (it.kind === 'link') body = `${img || `<div class="lk" style="background:${COLORS[it.color_name] || '#2a2b31'};${it.color_name === 'white' || it.color_name === 'yellow' ? 'color:#16171b' : ''}">${esc(it.domain || 'link')}</div>`}<div class="cb"><p class="ct">${esc(it.title)}</p><p class="cs">${esc(it.summary || it.url)}</p>${meta}</div>`;
-  else if (it.kind === 'quote') body = `<div class="cb"><p class="cs">“${esc(it.text)}”</p>${meta}</div>`;
-  else body = `<div class="cb"><p class="ct">${esc(it.title)}</p><p class="cs">${esc((it.text || '').split('\n').slice(1).join('\n') || it.summary || '')}</p>${meta}</div>`;
+  if (it.kind === 'quote') body = `<div class="cb"><p class="cs">“${esc(it.text)}”</p>${meta}</div>`;
+  else if (it.kind === 'note') body = `<div class="cb"><p class="ct">${esc(it.title)}</p><p class="cs">${esc((it.text || '').split('\n').slice(1).join('\n') || it.summary || '')}</p>${meta}</div>`;
+  else {
+    const sub = it.kind === 'link' ? (it.summary || it.url) : it.kind === 'image' ? '' : (it.summary || it.file_name || '');
+    body = `${thumb(it)}<div class="cb"><p class="ct">${esc(it.title)}</p>${sub ? `<p class="cs">${esc(sub)}</p>` : ''}${meta}</div>`;
+  }
   return `<button class="card ${esc(it.kind)}" data-id="${esc(it.id)}">${body}</button>`;
 }
 function render() {
@@ -159,7 +229,7 @@ function render() {
   $('#count').textContent = list.length + (list.length === items.length ? '' : ' of ' + items.length);
   $('#board').innerHTML = list.length ? list.map(card).join('') : (items.length
     ? '<div class="empty"><b>Nothing matches</b>Try another word, or clear the filters.</div>'
-    : '<div class="empty"><b>Your mind is empty — in a good way</b>Save a link, a thought or a screenshot above — or share anything to Orbit Mind from Instagram, Chrome or your gallery. AI names and tags it all.</div>');
+    : '<div class="empty"><b>Your mind is empty — in a good way</b>Save a link, a thought, an image or any file above — or tap Share → Orbit Mind in Instagram, YouTube, Chrome, Gallery, WhatsApp or Files. AI names and tags it all.</div>');
   if (openId && $('#sheet').classList.contains('on')) drawSheet(true);
 }
 
@@ -172,12 +242,18 @@ function drawSheet(soft) {
   $('#panel').dataset.id = it.id;
   const img = it.img_path && urls[it.img_path];
   const link = safeUrl(it.url);
-  $('#panel').innerHTML = `${img ? `<div class="media"><img src="${esc(img)}" alt=""></div>` : ''}
+  const furl = it.file_path && fileUrls[it.file_path];
+  if (it.file_path && !furl) signFile(it.file_path);
+  let media = img ? `<div class="media"><img src="${esc(img)}" alt=""></div>` : (it.kind === 'pdf' || it.kind === 'file' || it.kind === 'video' ? `<div class="media pad">${tile(it)}</div>` : '');
+  if (it.kind === 'video' && furl) media = `<div class="media"><video src="${esc(furl)}" ${img ? `poster="${esc(img)}"` : ''} controls playsinline preload="metadata"></video></div>`;
+  const fileRow = it.file_name ? `<div class="filerow"><div><b>${esc(it.file_name)}</b><span class="mute">${esc([fmtSize(it.file_size), it.pages ? it.pages + ' pages' : '', it.duration ? fmtDur(it.duration) : ''].filter(Boolean).join(' · '))}</span></div>${
+    it.too_large ? '<span class="mute" style="font-size:13px">Over 50 MB — only the preview was saved</span>' : furl ? `<a class="primary" href="${esc(furl)}" target="_blank" rel="noopener">Open file</a>` : '<span class="mute" style="font-size:13px">Loading…</span>'}</div>` : '';
+  $('#panel').innerHTML = `${media}${fileRow ? '<div class="pb" style="padding-bottom:0">' + fileRow + '</div>' : ''}
   <div class="pb">
     <input class="tin" id="eTitle" value="${esc(it.title)}" aria-label="Title">
     ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--acc);overflow-wrap:anywhere">${esc(it.url)}</a>` : ''}
     <div class="sum">${esc(it.summary || (it.enriched ? 'No summary.' : 'AI is organising this…'))}</div>
-    <label>${it.kind === 'image' || it.kind === 'link' ? 'Your note' : 'Text'}<textarea id="eText">${esc(it.kind === 'image' || it.kind === 'link' ? it.note : it.text)}</textarea></label>
+    <label>${it.kind === 'note' || it.kind === 'quote' ? 'Text' : 'Your note'}<textarea id="eText">${esc(it.kind === 'note' || it.kind === 'quote' ? it.text : it.note)}</textarea></label>
     <label>Tags, comma separated<input id="eTags" value="${esc((it.tags || []).join(', '))}"></label>
     <div class="row mute" style="font-size:13px">Saved ${new Date(it.created_at).toLocaleString()}${it.color_name ? ` · <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${COLORS[it.color_name] || '#888'}"></span> ${esc(it.color_name)}` : ''}</div>
     <div class="row">
@@ -196,7 +272,7 @@ function commit() {
   const tags = $('#eTags').value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
   const patch = {};
   if (title !== it.title) { patch.title = title; patch.user_title = true; }
-  const field = it.kind === 'image' || it.kind === 'link' ? 'note' : 'text';
+  const field = it.kind === 'note' || it.kind === 'quote' ? 'text' : 'note';
   if ((it[field] || '') !== text) patch[field] = text;
   if (JSON.stringify(tags) !== JSON.stringify(it.tags || [])) patch.tags = tags;
   if (Object.keys(patch).length) update(it.id, patch);
@@ -212,13 +288,13 @@ function bind() {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !NATIVE) { e.preventDefault(); $('#saveForm').requestSubmit(); } });
   $('#saveForm').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; grow(); saveText(v); });
   $('#pick').onclick = () => $('#file').click();
-  $('#file').onchange = e => { [...e.target.files].forEach(saveImage); e.target.value = ''; };
-  document.addEventListener('paste', e => { if ($('#app').hidden) return; const f = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (f.length) { e.preventDefault(); f.forEach(saveImage); } });
+  $('#file').onchange = e => { [...e.target.files].forEach(saveFile); e.target.value = ''; };
+  document.addEventListener('paste', e => { if ($('#app').hidden) return; const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); f.forEach(saveFile); } });
   document.addEventListener('dragover', e => { e.preventDefault(); $('#saveForm').classList.add('drag'); });
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#saveForm').classList.remove('drag'); });
   document.addEventListener('drop', e => {
     e.preventDefault(); $('#saveForm').classList.remove('drag'); if ($('#app').hidden) return;
-    const f = [...(e.dataTransfer?.files || [])]; if (f.length) f.forEach(saveImage); else { const t = e.dataTransfer?.getData('text'); if (t) saveText(t); }
+    const f = [...(e.dataTransfer?.files || [])]; if (f.length) f.forEach(saveFile); else { const t = e.dataTransfer?.getData('text'); if (t) saveText(t); }
   });
   $('#q').addEventListener('input', e => { query = e.target.value.trim(); render(); });
   $('#rail').addEventListener('click', e => {
@@ -237,6 +313,7 @@ function bind() {
   });
   $('#toastBtn').onclick = async () => {
     $('#toast').classList.remove('on'); if (!lastDeleted) return;
+    clearTimeout(purgeT); purgeFiles = [];
     const { id, ...rest } = lastDeleted; lastDeleted = null;
     try { const it = await insert({ ...rest, id }); items.unshift(it); items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)); render(); } catch (e) { status(e.message); }
   };
@@ -278,16 +355,27 @@ function bind() {
 }
 
 /* ---------------- Android share target ---------------- */
-async function readSharedFile(uri) {
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', '3gp': 'video/3gpp',
+  pdf: 'application/pdf', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', zip: 'application/zip', txt: 'text/plain', csv: 'text/csv',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+// The share plugin copies the shared file into the app's private folder and gives us a file:// address.
+async function readSharedFile(uri, type) {
   try {
+    const res = await fetch(Capacitor.convertFileSrc(uri));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const b = await res.blob();
+    return type ? new Blob([b], { type }) : b;
+  } catch {
     const { Filesystem } = await import('@capacitor/filesystem');
     const r = await Filesystem.readFile({ path: uri });
     const bin = atob(r.data); const arr = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return new Blob([arr], { type: 'image/jpeg' });
-  } catch {
-    const res = await fetch(Capacitor.convertFileSrc(uri)); return res.blob();
+    return new Blob([arr], { type: type || 'application/octet-stream' });
   }
+}
+async function dropSharedCopy(uri) {
+  try { const { Filesystem } = await import('@capacitor/filesystem'); await Filesystem.deleteFile({ path: uri }); } catch {}
 }
 async function handleShare() {
   if (!NATIVE) return false;
@@ -298,20 +386,29 @@ async function handleShare() {
   if (!result || !(result.url || result.title || result.description)) return false;
 
   show('sharing');
-  const done = (msg, sub = '', ms = 900) => { $('#shareMsg').textContent = msg; $('#shareSub').textContent = sub; setTimeout(() => { try { SendIntent.finish(); } catch {} }, ms); };
+  const sub = t => { $('#shareSub').textContent = t; };
+  const done = (msg, note = '', ms = 1000) => { $('#shareMsg').textContent = msg; sub(note); setTimeout(() => { try { SendIntent.finish(); } catch {} }, ms); };
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { done('Sign in first', 'Open Orbit Mind once and sign in, then share again.', 2600); return true; }
   user = session.user;
   try {
     const all = [result, ...(result.additionalItems || [])];
+    let saved = 0, previewOnly = 0;
     for (const r of all) {
-      const type = r.type || '';
+      const type = (r.type || '').toLowerCase();
       const url = r.url ? decodeURIComponent(r.url) : '';
-      if (type.startsWith('image') && url) {
-        $('#shareSub').textContent = 'Uploading image…';
-        const blob = await readSharedFile(url);
-        const it = await uploadImage(blob, decodeURIComponent(r.title || 'Shared image'));
+      const isFile = url && /^(file|content):/i.test(url);
+      if (isFile) {
+        if (all.length > 1) $('#shareMsg').textContent = `Saving ${saved + 1} of ${all.length}…`;
+        const name = decodeURIComponent(url.split('/').pop() || '') || (r.title ? decodeURIComponent(r.title) : 'File');
+        const ext = extOf(name, '');
+        const realType = type && type !== '*/*' && !type.endsWith('/*') ? type : (MIME[ext] || (type.startsWith('image') ? 'image/jpeg' : 'application/octet-stream'));
+        sub('Reading ' + name + '…');
+        const blob = await readSharedFile(url, realType);
+        const it = await storeFile(blob, name, realType, sub);
+        if (it.too_large) previewOnly++;
         await enrich(it.id);
+        dropSharedCopy(url);
       } else {
         const text = [r.title, r.description, url].map(x => x ? decodeURIComponent(x) : '').filter(Boolean).join('\n').trim();
         const link = firstUrl(text);
@@ -323,8 +420,9 @@ async function handleShare() {
         } else row = rowFromText(text);
         if (row) { const it = await insert(row); await enrich(it.id); }
       }
+      saved++;
     }
-    done('Saved ✓', 'AI is organising it in the background.');
+    done(saved > 1 ? `Saved ${saved} items ✓` : 'Saved ✓', previewOnly ? 'Over 50 MB, so only the preview was saved. AI is tagging it now.' : 'AI is organising it in the background.', previewOnly ? 2400 : 1000);
   } catch (e) { done('Could not save', e.message || String(e), 3200); }
   return true;
 }

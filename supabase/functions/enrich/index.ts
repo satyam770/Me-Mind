@@ -46,6 +46,29 @@ async function readPage(url: string) {
   } catch { return null; }
 }
 
+function youtubeId(url: string) {
+  const m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : "";
+}
+const IMG_TYPES = /image\/(png|jpeg|jpg|webp|gif)/;
+
+// Save a cover image for a link into the person's storage folder
+async function saveCover(sb: ReturnType<typeof createClient>, it: Record<string, any>, imageUrl: string, content: unknown[], patch: Record<string, unknown>) {
+  try {
+    const ir = await fetch(imageUrl, { signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Mozilla/5.0" } });
+    const type = (ir.headers.get("content-type") || "image/jpeg").split(";")[0];
+    const buf = await ir.arrayBuffer();
+    if (!ir.ok || !type.startsWith("image/") || buf.byteLength < 1500 || buf.byteLength > 4_500_000) return false;
+    const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+    const path = `${it.user_id}/${it.id}-cover.${ext}`;
+    const up = await sb.storage.from("media").upload(path, buf, { contentType: type, upsert: true });
+    if (up.error) return false;
+    patch.img_path = path;
+    if (IMG_TYPES.test(type)) content.push({ type: "image", source: { type: "base64", media_type: type, data: toBase64(buf) } });
+    return true;
+  } catch { return false; }
+}
+
 async function askClaude(content: unknown[]) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -76,31 +99,26 @@ async function work(sb: ReturnType<typeof createClient>, id: string) {
     let context = "";
 
     if (it.kind === "link" && it.url) {
+      const yt = youtubeId(it.url);
       const page = await readPage(it.url);
-      if (page) {
-        context = `Page title: ${page.title}\nPage description: ${page.description}`;
-        if (page.image && !it.img_path) {
-          try {
-            const ir = await fetch(page.image, { signal: AbortSignal.timeout(8000) });
-            const type = ir.headers.get("content-type") || "image/jpeg";
-            const buf = await ir.arrayBuffer();
-            if (ir.ok && type.startsWith("image/") && buf.byteLength < 4_500_000) {
-              const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
-              const path = `${it.user_id}/${it.id}-cover.${ext}`;
-              const up = await sb.storage.from("media").upload(path, buf, { contentType: type, upsert: true });
-              if (!up.error) {
-                patch.img_path = path;
-                if (/png|jpeg|jpg|webp|gif/.test(type)) content.push({ type: "image", source: { type: "base64", media_type: type.split(";")[0], data: toBase64(buf) } });
-              }
-            }
-          } catch { /* no cover, that's fine */ }
-        }
+      if (page) context = `Page title: ${page.title}\nPage description: ${page.description}`;
+      if (!it.img_path) {
+        let ok = false;
+        if (yt) ok = await saveCover(sb, it, `https://i.ytimg.com/vi/${yt}/maxresdefault.jpg`, content, patch)
+          || await saveCover(sb, it, `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`, content, patch);
+        if (!ok && page?.image) await saveCover(sb, it, page.image, content, patch);
       }
     }
 
-    if (it.kind === "image" && it.img_path) {
+    // Pictures the AI can look at: the image itself, or a video/PDF thumbnail
+    if (it.kind !== "link" && it.img_path) {
       const { data: blob } = await sb.storage.from("media").download(it.img_path);
       if (blob && blob.size < 4_500_000) content.push({ type: "image", source: { type: "base64", media_type: blob.type || "image/jpeg", data: toBase64(await blob.arrayBuffer()) } });
+    }
+    // Small PDFs: let the AI read the document itself
+    if (it.kind === "pdf" && it.file_path && it.file_size && it.file_size < 8_000_000) {
+      const { data: blob } = await sb.storage.from("media").download(it.file_path);
+      if (blob) content.unshift({ type: "document", source: { type: "base64", media_type: "application/pdf", data: toBase64(await blob.arrayBuffer()) } });
     }
 
     content.push({
@@ -113,7 +131,10 @@ Kind: ${it.kind}
 ${it.url ? "URL: " + it.url : ""}
 ${context}
 ${it.text ? "Text: " + String(it.text).slice(0, 6000) : ""}
-${it.note ? "User note: " + String(it.note).slice(0, 2000) : ""}`,
+${it.note ? "User note: " + String(it.note).slice(0, 2000) : ""}
+${it.file_name ? `File: ${it.file_name} (${it.file_type || "unknown type"}, ${Math.round((it.file_size || 0) / 1024)} KB${it.pages ? ", " + it.pages + " pages" : ""}${it.duration ? ", " + it.duration + "s long" : ""})` : ""}
+${it.kind === "video" ? "The attached image is a frame from the video." : ""}
+${it.kind === "file" ? "You only have the file name and type — keep the summary to what they reveal." : ""}`,
     });
 
     const j = await askClaude(content);
