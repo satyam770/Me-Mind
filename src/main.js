@@ -7,6 +7,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const NATIVE = Capacitor.isNativePlatform();
+const DEMO = import.meta.env.VITE_DEMO === '1';
 const COLORS = { red: '#e5484d', orange: '#f76b15', yellow: '#ffc53d', green: '#30a46c', teal: '#12a594', blue: '#0090ff', purple: '#8e4ec6', pink: '#e93d82', brown: '#a07553', black: '#1c1c1f', white: '#f2f1ec', grey: '#8b8d98' };
 const KINDS = [['all', 'All'], ['note', 'Notes'], ['link', 'Links'], ['image', 'Images'], ['video', 'Videos'], ['file', 'Files'], ['quote', 'Quotes']];
 // Card colours for well-known sites when a link has no cover image
@@ -268,7 +269,7 @@ function drawSheet(soft) {
   let media = img ? `<div class="media"><img src="${esc(img)}" alt=""></div>` : (it.kind === 'pdf' || it.kind === 'file' || it.kind === 'video' ? `<div class="media pad">${tile(it)}</div>` : '');
   if (it.kind === 'video' && furl) media = `<div class="media"><video src="${esc(furl)}" ${img ? `poster="${esc(img)}"` : ''} controls playsinline preload="metadata"></video></div>`;
   const fileRow = it.file_name ? `<div class="filerow"><div><b>${esc(it.file_name)}</b><span class="mute">${esc([fmtSize(it.file_size), it.pages ? it.pages + ' pages' : '', it.duration ? fmtDur(it.duration) : ''].filter(Boolean).join(' · '))}</span></div>${
-    it.too_large ? '<span class="mute" style="font-size:13px">Over 50 MB — only the preview was saved</span>' : furl ? `<a class="primary" href="${esc(furl)}" target="_blank" rel="noopener">Open file</a>` : '<span class="mute" style="font-size:13px">Loading…</span>'}</div>` : '';
+    it.too_large ? '<span class="mute" style="font-size:13px">Over 50 MB — only the preview was saved</span>' : !it.file_path ? '' : furl ? `<a class="primary" href="${esc(furl)}" target="_blank" rel="noopener">Open file</a>` : '<span class="mute" style="font-size:13px">Loading…</span>'}</div>` : '';
   $('#panel').innerHTML = `${media}${fileRow ? '<div class="pb" style="padding-bottom:0">' + fileRow + '</div>' : ''}
   <div class="pb">
     <textarea class="tin" id="eTitle" rows="2" aria-label="Title">${esc(it.title)}</textarea>
@@ -460,6 +461,12 @@ async function handleShare() {
 /* ---------------- boot ---------------- */
 async function boot() {
   bind();
+  if (DEMO) {
+    sb = (await import('./demo.js')).makeDemoClient();
+    sb.auth.onAuthStateChange((_ev, session) => { user = session.user; show('app'); load(); });
+    setTimeout(() => status('Demo with sample items — try saving, searching, filters and tapping cards. Nothing is stored.'), 400);
+    return;
+  }
   const cfg = getCfg();
   if (!cfg) { show('setup'); return; }
   if (import.meta.env.VITE_SUPABASE_URL) { $('#resetServer').hidden = true; $('#changeServer').hidden = true; }
