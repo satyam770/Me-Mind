@@ -1,5 +1,4 @@
 // File helpers: what kind a file is, and how to make its thumbnail.
-import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
 export const MAX_UPLOAD = 50 * 1024 * 1024; // Supabase free plan: 50 MB per file
 
@@ -68,8 +67,12 @@ export async function videoThumb(blob) {
 
 // Render page 1 of a PDF as its thumbnail
 export async function pdfThumb(blob) {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  if (import.meta.env.VITE_DEMO === '1') throw new Error('PDF previews are off in the demo');
+  const [pdfjs, { default: workerUrl }] = await Promise.all([
+    import('pdfjs-dist/legacy/build/pdf.min.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+  ]);
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   try {
     const page = await doc.getPage(1);
