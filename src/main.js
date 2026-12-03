@@ -303,16 +303,22 @@ function commit() {
 let toastT, lastDeleted = null;
 function toast(msg, undo) { $('#toastMsg').textContent = msg; $('#toastBtn').hidden = !undo; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 6000); }
 
+/* ---------------- compose ---------------- */
+function openCompose() { $('#compose').classList.add('on'); setTimeout(() => $('#inp').focus(), 60); }
+function closeCompose() { $('#compose').classList.remove('on'); }
+
 /* ---------------- events ---------------- */
 function bind() {
   addEventListener('scroll', () => $('.topbar')?.classList.toggle('scrolled', scrollY > 4), { passive: true });
   const inp = $('#inp');
-  const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(200, inp.scrollHeight) + 'px'; };
+  const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(240, Math.max(96, inp.scrollHeight)) + 'px'; };
   inp.addEventListener('input', grow);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !NATIVE) { e.preventDefault(); $('#saveForm').requestSubmit(); } });
-  $('#saveForm').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; grow(); saveText(v); });
+  $('#saveForm').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; grow(); closeCompose(); saveText(v); });
+  $('#fab').onclick = openCompose;
+  $('#compose').addEventListener('click', e => { if (e.target === $('#compose')) closeCompose(); });
   $('#pick').onclick = () => $('#file').click();
-  $('#file').onchange = e => { [...e.target.files].forEach(saveFile); e.target.value = ''; };
+  $('#file').onchange = e => { closeCompose(); [...e.target.files].forEach(saveFile); e.target.value = ''; };
   document.addEventListener('paste', e => { if ($('#app').hidden) return; const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); f.forEach(saveFile); } });
   document.addEventListener('dragover', e => { e.preventDefault(); $('#saveForm').classList.add('drag'); });
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#saveForm').classList.remove('drag'); });
@@ -341,7 +347,7 @@ function bind() {
     const { id, ...rest } = lastDeleted; lastDeleted = null;
     try { const it = await insert({ ...rest, id }); items.unshift(it); items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)); render(); } catch (e) { status(e.message); }
   };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (openId) closeItem(); $('#menu').classList.remove('on'); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (openId) closeItem(); $('#menu').classList.remove('on'); closeCompose(); } });
   $('#serendip').onclick = () => {
     if (!items.length) return toast('Save a few things first');
     const old = [...items].reverse(), pool = old.slice(0, Math.max(1, Math.ceil(old.length * .6)));
@@ -464,7 +470,8 @@ async function boot() {
     try {
       const { App } = await import('@capacitor/app');
       App.addListener('backButton', () => {
-        if ($('#sheet').classList.contains('on')) closeItem();
+        if ($('#compose').classList.contains('on')) closeCompose();
+        else if ($('#sheet').classList.contains('on')) closeItem();
         else if ($('#menu').classList.contains('on')) $('#menu').classList.remove('on');
         else App.minimizeApp();
       });

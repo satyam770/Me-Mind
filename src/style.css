@@ -10,7 +10,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-h1,h2{font-family:"Familjen Grotesk",Inter,sans-serif}
+h1,h2{font-family:"Instrument Serif",Georgia,serif}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -56,16 +56,16 @@ h2 small{font:500 13px Inter,sans-serif;color:var(--mute)}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 .card img{display:block;width:100%;height:auto;background:var(--line);min-height:60px}
 .cb{padding:12px 14px 14px}
-.ct{font:700 16px/1.25 "Familjen Grotesk",sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
+.ct{font:700 16px/1.25 Inter,sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
 .cs{font-size:14px;color:var(--mute);margin:0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .note .cs{color:var(--ink);font-size:15px;-webkit-line-clamp:9;white-space:pre-wrap}
 .quote .cb{padding:20px 16px}
-.quote .cs{font:italic 500 18px/1.4 "Familjen Grotesk",sans-serif;color:var(--ink);-webkit-line-clamp:8}
+.quote .cs{font:italic 500 18px/1.4 Inter,sans-serif;color:var(--ink);-webkit-line-clamp:8}
 .thumb{position:relative;background:var(--line)}
 .thumb img{display:block;width:100%;height:auto;max-height:520px;object-fit:cover}
 .badge{position:absolute;left:10px;bottom:10px;background:#000000b3;color:#fff;font:600 12px/1 Inter,sans-serif;padding:6px 8px;border-radius:7px;backdrop-filter:blur(6px)}
 .tile{aspect-ratio:4/3;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:14px;color:#fff;overflow:hidden}
-.tile-big{font:700 24px/1 "Familjen Grotesk",sans-serif;overflow-wrap:anywhere}
+.tile-big{font:700 24px/1 Inter,sans-serif;overflow-wrap:anywhere}
 .tile-sub{font-size:12px;opacity:.8}
 .thumb .tile~.badge{top:10px;bottom:auto}
 .ftile{aspect-ratio:1/1;background-image:linear-gradient(160deg,#ffffff24,#0000 60%)}
@@ -94,7 +94,7 @@ details.cap p{white-space:pre-wrap;margin:8px 0 2px;overflow-wrap:anywhere}
 .thinking::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc);animation:p 1s infinite alternate}
 @keyframes p{to{opacity:.25}}
 .empty{border:1px dashed var(--line);border-radius:18px;padding:44px 22px;text-align:center;color:var(--mute);column-span:all}
-.empty b{display:block;color:var(--ink);font:700 21px "Familjen Grotesk",sans-serif;margin-bottom:6px}
+.empty b{display:block;color:var(--ink);font:700 21px Inter,sans-serif;margin-bottom:6px}
 .sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:20}
 .sheet.on{display:flex}
 .panel{background:var(--card);border-radius:20px 20px 0 0;width:min(760px,100%);max-height:92vh;overflow:auto;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -20px 60px #0006}
@@ -112,7 +112,7 @@ details.cap p{white-space:pre-wrap;margin:8px 0 2px;overflow-wrap:anywhere}
   .panel:not(:has(>.media)){grid-template-columns:minmax(0,1fr);width:min(680px,100%)}
 }
 .pb input,.pb textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px}
-.pb .tin{font:700 21px/1.25 "Familjen Grotesk",sans-serif;border-color:transparent;background:none;padding:4px 0;min-height:0;resize:none;field-sizing:content}
+.pb .tin{font:700 21px/1.25 Inter,sans-serif;border-color:transparent;background:none;padding:4px 0;min-height:0;resize:none;field-sizing:content}
 .pb textarea{min-height:110px;resize:vertical}
 .pb label{font-size:13px;color:var(--mute);display:grid;gap:4px}
 .sum{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
@@ -147,3 +147,99 @@ details.cap p{white-space:pre-wrap;margin:8px 0 2px;overflow-wrap:anywhere}
   .save{margin-top:10px}.tile-big{font-size:18px}.ftile .tile-big{font-size:22px}.hide-sm{display:none}.ghost#serendip{padding:9px 12px}}
 @media(max-width:360px){.board{column-gap:8px}.cb{padding:9px}.ct{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.card{animation:none}.thinking::before{animation:none}}
+
+/* =====================================================================
+   Calm canvas theme
+   VOICE: quiet, airy, a gallery of what you saved; the pictures do the talking
+   IDEA: a soft grey canvas, one huge serif search line, borderless image tiles
+   TYPE: Instrument Serif (search, headings, quotes) + Inter (everything else)
+   COLOUR: warm grey canvas, ink, one orange accent; a faint warm glow in the corners
+   ===================================================================== */
+:root{
+  --bg:light-dark(#ececea,#131315);--card:light-dark(#ffffff,#1e1f22);--ink:light-dark(#1c1c1e,#ecebe7);
+  --mute:light-dark(#8b8b90,#8d8d94);--line:light-dark(#dcdcd8,#2a2b2f);--acc:#ff5a1f;
+  --shadow:light-dark(0 1px 2px #0000000a,0 1px 2px #0000004d);
+  --serif:"Instrument Serif",Georgia,"Times New Roman",serif;
+}
+@supports not (color:light-dark(#000,#fff)){
+  :root{--bg:#ececea;--card:#fff;--ink:#1c1c1e;--mute:#8b8b90;--line:#dcdcd8}
+  @media(prefers-color-scheme:dark){:root{--bg:#131315;--card:#1e1f22;--ink:#ecebe7;--mute:#8d8d94;--line:#2a2b2f}}
+}
+body{background:var(--bg);background-image:
+  radial-gradient(42rem 32rem at 105% -8%,light-dark(#ffd9c7,#3a1d12) 0,transparent 62%),
+  radial-gradient(36rem 30rem at -10% 108%,light-dark(#efe1ff,#221733) 0,transparent 60%);
+  background-attachment:fixed}
+.topbar{background:color-mix(in srgb,var(--bg) 82%,transparent)}
+header h1{font:400 26px/1 var(--serif);letter-spacing:0}
+.ghost{border-color:transparent;background:color-mix(in srgb,var(--card) 70%,transparent)}
+.ghost:hover{background:var(--card)}
+
+/* The search line is the hero */
+.tools{flex-direction:column;align-items:stretch;gap:12px;padding-top:4px;padding-bottom:12px}
+.search{width:auto;height:auto;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 0 6px}
+.search input{font:italic 400 clamp(30px,4.6vw,52px)/1.15 var(--serif);color:var(--ink);padding:0;letter-spacing:-.005em}
+.search input::placeholder{color:var(--mute);opacity:.75}
+.search:focus-within{border-bottom-color:var(--acc)}
+input[type=search]::-webkit-search-cancel-button{filter:grayscale(1);opacity:.5}
+.chip{height:30px;padding:0 13px;font-size:13px;border:0;background:color-mix(in srgb,var(--card) 75%,transparent);color:var(--mute)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.dot{width:22px;height:22px}
+h2{font:400 26px/1.1 var(--serif);margin:22px 0 14px}
+h2 small{font:500 12px Inter,sans-serif;letter-spacing:.02em}
+
+/* Image-first tiles: the picture is the card, text sits quietly under it */
+.board{column-gap:16px}
+.card{background:none;border:0;box-shadow:none;border-radius:0;margin-bottom:18px;overflow:visible}
+.card .thumb{border-radius:12px;overflow:hidden;box-shadow:var(--shadow);background:var(--line);transition:transform .25s ease,box-shadow .25s ease}
+.card:hover .thumb,.card:focus-visible .thumb{transform:translateY(-2px);box-shadow:0 10px 30px #00000022}
+.card .cb{padding:9px 2px 0}
+.card .ct{font:500 13.5px/1.35 Inter,sans-serif;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.card.link .cs,.card.video .cs,.card.pdf .cs,.card.file .cs,.card.image .cs{display:none}
+.card .meta{margin-top:5px}
+.card .meta .tag:not(.pin){display:none}
+.card .meta:not(:has(.pin,.thinking)){display:none}
+.tag.pin{background:none;padding:0;font-size:12px}
+.by{margin:0 0 3px}.byn{font-weight:500;color:var(--mute);font-size:12px}.av{width:18px;height:18px;font-size:9.5px}
+.badge{left:8px;bottom:8px;font-size:11px;padding:5px 7px;border-radius:6px}
+.thumb .tile~.badge{top:8px}
+.tile{border-radius:0}
+/* Notes and quotes are paper */
+.card.note,.card.quote{background:var(--card);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.card.note .cb,.card.quote .cb{padding:16px 16px 14px}
+.card.note .ct{font:400 21px/1.15 var(--serif);-webkit-line-clamp:3;margin-bottom:6px}
+.card.note .cs{font-size:13.5px;color:var(--mute);-webkit-line-clamp:7}
+.card.quote .cs{font:italic 400 22px/1.25 var(--serif);color:var(--ink);-webkit-line-clamp:9}
+.card.quote .cb::after{content:"";display:block;width:22px;height:2px;background:var(--acc);margin-top:12px;border-radius:2px}
+.empty{background:color-mix(in srgb,var(--card) 60%,transparent);border-color:var(--line)}
+.empty b{font:400 28px/1.15 var(--serif)}
+
+/* Floating save button + compose sheet */
+.fab{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:15;width:58px;height:58px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center;box-shadow:0 10px 28px #ff5a1f55,0 2px 6px #0003;transition:transform .2s}
+.fab:active{transform:scale(.94)}
+.panel.compose{width:min(560px,100%)}
+.compose .ch{margin:0 0 4px;font-size:30px}
+.compose .save{margin:0;flex-direction:column;align-items:stretch;padding:10px;gap:8px}
+.compose .save textarea{min-height:96px;font-size:17px}
+.compose .save .icon{align-self:flex-start}
+.compose .save{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"t t" "a s"}
+.compose .save textarea{grid-area:t}.compose .save .icon{grid-area:a}.compose .save .primary{grid-area:s;justify-self:end}
+.hint{font-size:13px;margin:0}
+
+/* Detail view */
+.pb .tin{font:400 28px/1.15 var(--serif)}
+.panel{border-radius:22px}
+.sum{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+
+@media(max-width:600px){
+  header h1{font-size:23px}
+  .search input{font-size:30px}
+  .tools{gap:10px;padding-bottom:10px}
+  .board{column-gap:10px}.card{margin-bottom:14px}
+  .card .ct{font-size:13px}
+  .card.note .ct{font-size:19px}.card.quote .cs{font-size:19px}
+  h2{font-size:22px;margin:16px 0 10px}
+  .panel{border-radius:20px 20px 0 0}
+  .pb .tin{font-size:24px}
+  .fab{width:56px;height:56px}
+}
+@media(prefers-reduced-motion:reduce){.card .thumb,.fab{transition:none}}

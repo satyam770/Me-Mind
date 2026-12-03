@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#121316">
+<meta name="theme-color" content="#ececea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <title>Orbit Mind</title>
 <link rel="icon" href="./icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
 <!-- First-run setup: connect to your Supabase project -->
@@ -62,8 +63,7 @@
       <button class="icon" id="menuBtn" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg></button>
     </header>
     <div class="wrap tools">
-      <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input id="q" type="search" placeholder="Search words, tags, creators, colours…" aria-label="Search"></label>
+      <label class="search"><input id="q" type="search" placeholder="Search everything you saved…" aria-label="Search" autocomplete="off"></label>
       <div class="rail" id="rail">
         <span id="kinds" class="row"></span>
         <span id="colors" class="row"></span>
@@ -72,12 +72,6 @@
   </div>
 
   <div class="wrap">
-    <form class="save" id="saveForm">
-      <textarea id="inp" rows="1" placeholder="Save a link or note…" aria-label="Save something"></textarea>
-      <input type="file" id="file" multiple hidden>
-      <button type="button" class="icon" id="pick" aria-label="Add image or file"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.4 11.6 12.2 20.8a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
-      <button class="primary" type="submit">Save</button>
-    </form>
     <p class="status" id="status"></p>
 
     <section id="topWrap" hidden>
@@ -89,6 +83,19 @@
   </div>
 </div>
 
+<button class="fab" id="fab" aria-label="Save something"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="sheet" id="compose" role="dialog" aria-modal="true" aria-label="Save something">
+  <div class="panel compose"><div class="pb">
+    <h2 class="ch">Save to your mind</h2>
+    <form class="save" id="saveForm">
+      <textarea id="inp" rows="3" placeholder="Paste a link, write a thought, or start with &quot; for a quote…" aria-label="Save something"></textarea>
+      <input type="file" id="file" multiple hidden>
+      <button type="button" class="icon" id="pick" aria-label="Add image or file"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.4 11.6 12.2 20.8a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
+      <button class="primary" type="submit">Save</button>
+    </form>
+    <p class="mute hint">Tip: on your phone you can also tap Share → Orbit Mind in any app.</p>
+  </div></div>
+</div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
 <div class="sheet" id="menu" role="dialog" aria-modal="true">
   <div class="panel"><div class="pb">
