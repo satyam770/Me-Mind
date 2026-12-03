@@ -21,12 +21,13 @@ function toBase64(buf: ArrayBuffer) {
 }
 function decode(s: string) {
   return s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).trim();
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).trim();
 }
 function meta(html: string, key: string) {
   const re = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*>`, "i");
   const tag = html.match(re)?.[0];
-  return tag ? decode(tag.match(/content=["']([^"']*)["']/i)?.[1] || "") : "";
+  return tag ? decode(tag.match(/content=(["'])([\s\S]*?)\1/i)?.[2] || "") : "";
 }
 
 async function readPage(url: string) {
@@ -42,7 +43,11 @@ async function readPage(url: string) {
     const description = meta(html, "og:description") || meta(html, "description");
     let image = meta(html, "og:image") || meta(html, "twitter:image");
     if (image) { try { image = new URL(image, r.url).href; } catch { image = ""; } }
-    return { title, description, image };
+    return {
+      title, description, image,
+      twitterTitle: meta(html, "twitter:title"), ogUrl: meta(html, "og:url"),
+      author: meta(html, "author") || meta(html, "article:author") || meta(html, "twitter:creator"),
+    };
   } catch { return null; }
 }
 
@@ -50,6 +55,53 @@ function youtubeId(url: string) {
   const m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1] : "";
 }
+type Creator = { creator?: string; creator_name?: string; creator_url?: string; caption?: string; title?: string; thumb?: string };
+type Page = Awaited<ReturnType<typeof readPage>>;
+
+async function oembed(endpoint: string) {
+  try {
+    const r = await fetch(endpoint, { signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Mozilla/5.0" } });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
+// Who made it: Instagram, YouTube, TikTok, X, or the page's author tag
+async function findCreator(url: string, page: Page): Promise<Creator> {
+  const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  if (/instagram\.com$/.test(host) && page) {
+    // og:description looks like: "78K likes, 136K comments - arvind.techies on January 27, 2026: "caption…""
+    const d = page.description || "";
+    const handle = d.match(/ - ([A-Za-z0-9_.]+) on [A-Z][a-z]+ \d/)?.[1]
+      || page.twitterTitle.match(/\(@([A-Za-z0-9_.]+)\)/)?.[1]
+      || page.ogUrl.match(/instagram\.com\/([A-Za-z0-9_.]+)\/(?:reels?|p|tv)\//)?.[1] || "";
+    const name = page.twitterTitle.split(" (@")[0] || page.title.split(" on Instagram")[0] || "";
+    const caption = d.match(/:\s*"([\s\S]*)"?$/)?.[1]?.replace(/"$/, "").trim() || "";
+    if (handle) return {
+      creator: "@" + handle, creator_name: name && name !== handle ? name : "", creator_url: `https://www.instagram.com/${handle}/`,
+      caption, title: caption.split("\n")[0].replace(/#\S+/g, "").trim().slice(0, 70),
+    };
+  }
+  if (/(youtube\.com|youtu\.be)$/.test(host)) {
+    const o = await oembed(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`);
+    if (o?.author_name) return { creator: o.author_name, creator_url: o.author_url || "", title: o.title || "" };
+  }
+  if (/tiktok\.com$/.test(host)) {
+    const o = await oembed(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`);
+    if (o?.author_unique_id || o?.author_name) return {
+      creator: o.author_unique_id ? "@" + o.author_unique_id : o.author_name, creator_name: o.author_name || "",
+      creator_url: o.author_url || "", title: (o.title || "").slice(0, 70), caption: o.title || "", thumb: o.thumbnail_url || "",
+    };
+  }
+  if (/(twitter\.com|x\.com)$/.test(host)) {
+    const h = url.match(/(?:twitter|x)\.com\/([A-Za-z0-9_]+)\/status/)?.[1];
+    if (h) return { creator: "@" + h, creator_url: `https://x.com/${h}` };
+  }
+  const a = (page?.author || "").trim();
+  if (a && !/^https?:/.test(a) && a.length < 60) return { creator: a };
+  if (a && /^https?:/.test(a)) return { creator_url: a };
+  return {};
+}
+
 const IMG_TYPES = /image\/(png|jpeg|jpg|webp|gif)/;
 
 // Save a cover image for a link into the person's storage folder
@@ -102,10 +154,22 @@ async function work(sb: ReturnType<typeof createClient>, id: string) {
       const yt = youtubeId(it.url);
       const page = await readPage(it.url);
       if (page) context = `Page title: ${page.title}\nPage description: ${page.description}`;
+      const c = await findCreator(it.url, page);
+      // "" means "looked, found nobody", so the app won't keep asking
+      patch.creator = c.creator || "";
+      if (c.creator_name) patch.creator_name = c.creator_name;
+      if (c.creator_url) patch.creator_url = c.creator_url;
+      if (c.caption) patch.caption = c.caption.slice(0, 4000);
+      if (c.creator) context += `\nCreator: ${c.creator}${c.creator_name ? " (" + c.creator_name + ")" : ""}`;
+      if (c.caption) context += `\nCaption: ${c.caption.slice(0, 1500)}`;
+      // A readable title straight away, even before (or without) the AI step
+      const quick = c.title || page?.title || "";
+      if (quick && !it.user_title) patch.title = quick.slice(0, 90);
       if (!it.img_path) {
         let ok = false;
         if (yt) ok = await saveCover(sb, it, `https://i.ytimg.com/vi/${yt}/maxresdefault.jpg`, content, patch)
           || await saveCover(sb, it, `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`, content, patch);
+        if (!ok && c.thumb) ok = await saveCover(sb, it, c.thumb, content, patch);
         if (!ok && page?.image) await saveCover(sb, it, page.image, content, patch);
       }
     }
@@ -137,6 +201,7 @@ ${it.kind === "video" ? "The attached image is a frame from the video." : ""}
 ${it.kind === "file" ? "You only have the file name and type — keep the summary to what they reveal." : ""}`,
     });
 
+    if (!Deno.env.get("ANTHROPIC_API_KEY")) throw new Error("ANTHROPIC_API_KEY is not set — skipping AI tags");
     const j = await askClaude(content);
     if (j.title && !it.user_title) patch.title = String(j.title).slice(0, 90);
     if (j.summary) patch.summary = String(j.summary).slice(0, 500);

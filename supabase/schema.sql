@@ -29,7 +29,12 @@ alter table public.items
   add column if not exists file_size  bigint,
   add column if not exists duration   integer,
   add column if not exists pages      integer,
-  add column if not exists too_large  boolean not null default false;
+  add column if not exists too_large  boolean not null default false,
+  -- Who made a saved link (Instagram, YouTube, TikTok, X…) and its caption
+  add column if not exists creator      text,
+  add column if not exists creator_name text,
+  add column if not exists creator_url  text,
+  add column if not exists caption      text;
 
 alter table public.items drop constraint if exists items_kind_check;
 alter table public.items add constraint items_kind_check

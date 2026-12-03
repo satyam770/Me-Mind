@@ -51,30 +51,34 @@
 
 <!-- Main app -->
 <div id="app" hidden>
-  <div class="wrap">
-    <header>
+  <!-- Sticky top bar: brand, search and filters stay in reach while scrolling -->
+  <div class="topbar">
+    <header class="wrap">
       <svg class="logo" viewBox="0 0 34 34"><use href="#logo"/></svg>
       <h1>Orbit Mind</h1>
       <span class="sp"></span>
-      <button class="ghost" id="serendip" title="Bring back something forgotten">
+      <button class="ghost" id="serendip" title="Bring back something forgotten" aria-label="Serendipity">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span class="hide-sm">Serendipity</span></button>
       <button class="icon" id="menuBtn" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg></button>
     </header>
+    <div class="wrap tools">
+      <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="q" type="search" placeholder="Search words, tags, creators, colours…" aria-label="Search"></label>
+      <div class="rail" id="rail">
+        <span id="kinds" class="row"></span>
+        <span id="colors" class="row"></span>
+      </div>
+    </div>
+  </div>
 
+  <div class="wrap">
     <form class="save" id="saveForm">
-      <textarea id="inp" rows="1" placeholder="Save anything — a link, a note, &quot;a quote, an image or any file" aria-label="Save something"></textarea>
+      <textarea id="inp" rows="1" placeholder="Save a link or note…" aria-label="Save something"></textarea>
       <input type="file" id="file" multiple hidden>
       <button type="button" class="icon" id="pick" aria-label="Add image or file"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.4 11.6 12.2 20.8a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
       <button class="primary" type="submit">Save</button>
     </form>
     <p class="status" id="status"></p>
-
-    <div class="rail" id="rail">
-      <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input id="q" type="search" placeholder="Search words, tags, colours…" aria-label="Search"></label>
-      <span id="kinds" class="row"></span>
-      <span id="colors" class="row"></span>
-    </div>
 
     <section id="topWrap" hidden>
       <h2><svg width="16" height="16" viewBox="0 0 24 24" fill="#ff5a1f"><path d="M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>Top of mind <small id="topN"></small></h2>

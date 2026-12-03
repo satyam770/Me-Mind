@@ -65,7 +65,15 @@ async function shrink(blob, max = 1600) {
 async function load() {
   const { data, error } = await sb.from('items').select('*').order('created_at', { ascending: false }).limit(2000);
   if (error) { status('Could not load: ' + error.message); return; }
-  items = data; await signAll(); render(); schedulePoll();
+  items = data; await signAll(); render();
+  backfillCreators(); schedulePoll();
+}
+// Links saved before creator names existed: look them up once (creator stays null until checked)
+const waiting = new Set(); let waitingUntil = 0;
+function backfillCreators() {
+  const todo = items.filter(i => i.kind === 'link' && i.url && i.creator == null && !waiting.has(i.id)).slice(0, 15);
+  todo.forEach(i => { waiting.add(i.id); enrich(i.id); });
+  if (todo.length) waitingUntil = Date.now() + 60000;
 }
 async function signAll() {
   const need = items.map(i => i.img_path).filter(p => p && !urls[p]);
@@ -84,11 +92,12 @@ function enrich(id) {
 }
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (!items.some(i => !i.enriched && Date.now() - new Date(i.created_at) < 120000)) return;
+  if (Date.now() > waitingUntil) waiting.clear();
+  if (!waiting.size && !items.some(i => !i.enriched && Date.now() - new Date(i.created_at) < 120000)) return;
   pollTimer = setTimeout(async () => {
-    const ids = items.filter(i => !i.enriched).map(i => i.id);
+    const ids = [...new Set([...items.filter(i => !i.enriched).map(i => i.id), ...waiting])];
     const { data } = await sb.from('items').select('*').in('id', ids);
-    (data || []).forEach(n => { const k = items.findIndex(i => i.id === n.id); if (k > -1) items[k] = n; });
+    (data || []).forEach(n => { const k = items.findIndex(i => i.id === n.id); if (k > -1) items[k] = n; if (n.creator != null) waiting.delete(n.id); });
     await signAll(); render(); schedulePoll();
   }, 3000);
 }
@@ -181,7 +190,7 @@ function matches(it) {
   if (kind !== 'all' && it.kind !== kind && !(kind === 'file' && it.kind === 'pdf')) return false;
   if (color && it.color_name !== color) return false;
   if (!query) return true;
-  const hay = [it.title, it.text, it.note, it.summary, it.url, it.domain, it.color_name, it.file_name, it.kind, (it.tags || []).join(' ')].join(' ').toLowerCase();
+  const hay = [it.title, it.text, it.note, it.summary, it.url, it.domain, it.color_name, it.file_name, it.kind, it.creator, it.creator_name, it.caption, (it.tags || []).join(' ')].join(' ').toLowerCase();
   return query.toLowerCase().split(/\s+/).every(w => hay.includes(w));
 }
 function tile(it) {
@@ -200,13 +209,25 @@ function thumb(it) {
   let badge = '';
   if (it.kind === 'video') badge = `<span class="badge">▶${it.duration ? ' ' + esc(fmtDur(it.duration)) : ''}</span>`;
   if (it.kind === 'pdf') badge = `<span class="badge">PDF${it.pages ? ' · ' + it.pages + (it.pages === 1 ? ' page' : ' pages') : ''}</span>`;
-  if (it.kind === 'link' && src) { const b = brandOf(it.domain); if (b) badge = `<span class="badge">${esc(b[2])}</span>`; }
+  if (it.kind === 'link' && src) {
+    const b = brandOf(it.domain), reel = /instagram\.com\/(?:[^/]+\/)?(?:reels?|tv)\//.test(it.url || '') || /youtube\.com\/shorts\//.test(it.url || '');
+    if (reel) badge = `<span class="badge">▶ ${/youtube/.test(it.url) ? 'Short' : 'Reel'}</span>`; else if (b) badge = `<span class="badge">${esc(b[2])}</span>`;
+  }
   if (!src) {
     if (it.kind === 'video') return `<div class="thumb">${tile(it)}${badge}</div>`;
     if (it.kind === 'pdf' || it.kind === 'file' || it.kind === 'link') return `<div class="thumb">${tile(it)}</div>`;
     return '';
   }
   return `<div class="thumb"><img src="${esc(src)}" alt="" loading="lazy">${badge}</div>`;
+}
+const AV = ['#e5484d', '#f76b15', '#30a46c', '#12a594', '#0090ff', '#8e4ec6', '#e93d82', '#a07553'];
+function avatar(name, big) {
+  const n = String(name || '?').replace(/^@/, ''); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `<span class="av${big ? ' big' : ''}" style="background:${AV[h % AV.length]}" aria-hidden="true">${esc((n[0] || '?').toUpperCase())}</span>`;
+}
+function byline(it) {
+  if (!it.creator) return '';
+  return `<div class="by">${avatar(it.creator)}<span class="byn">${esc(it.creator)}</span></div>`;
 }
 function card(it) {
   const tags = (it.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join('');
@@ -215,8 +236,8 @@ function card(it) {
   if (it.kind === 'quote') body = `<div class="cb"><p class="cs">“${esc(it.text)}”</p>${meta}</div>`;
   else if (it.kind === 'note') body = `<div class="cb"><p class="ct">${esc(it.title)}</p><p class="cs">${esc((it.text || '').split('\n').slice(1).join('\n') || it.summary || '')}</p>${meta}</div>`;
   else {
-    const sub = it.kind === 'link' ? (it.summary || it.url) : it.kind === 'image' ? '' : (it.summary || it.file_name || '');
-    body = `${thumb(it)}<div class="cb"><p class="ct">${esc(it.title)}</p>${sub ? `<p class="cs">${esc(sub)}</p>` : ''}${meta}</div>`;
+    const sub = it.kind === 'link' ? (it.summary || (it.creator ? '' : it.url)) : it.kind === 'image' ? '' : (it.summary || it.file_name || '');
+    body = `${thumb(it)}<div class="cb">${byline(it)}<p class="ct">${esc(it.title)}</p>${sub ? `<p class="cs">${esc(sub)}</p>` : ''}${meta}</div>`;
   }
   return `<button class="card ${esc(it.kind)}" data-id="${esc(it.id)}">${body}</button>`;
 }
@@ -250,13 +271,15 @@ function drawSheet(soft) {
     it.too_large ? '<span class="mute" style="font-size:13px">Over 50 MB — only the preview was saved</span>' : furl ? `<a class="primary" href="${esc(furl)}" target="_blank" rel="noopener">Open file</a>` : '<span class="mute" style="font-size:13px">Loading…</span>'}</div>` : '';
   $('#panel').innerHTML = `${media}${fileRow ? '<div class="pb" style="padding-bottom:0">' + fileRow + '</div>' : ''}
   <div class="pb">
-    <input class="tin" id="eTitle" value="${esc(it.title)}" aria-label="Title">
-    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--acc);overflow-wrap:anywhere">${esc(it.url)}</a>` : ''}
-    <div class="sum">${esc(it.summary || (it.enriched ? 'No summary.' : 'AI is organising this…'))}</div>
+    <textarea class="tin" id="eTitle" rows="2" aria-label="Title">${esc(it.title)}</textarea>
+    ${it.creator ? `<div class="creator">${avatar(it.creator, true)}<div><b>${esc(it.creator_name || it.creator)}</b>${it.creator_name ? `<span class="mute">${esc(it.creator)}</span>` : ''}</div>${safeUrl(it.creator_url) ? `<a class="ghost" href="${esc(it.creator_url)}" target="_blank" rel="noopener">Profile</a>` : ''}</div>` : ''}
+    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" class="srclink">${esc(it.domain || it.url)} ↗</a>` : ''}
+    <div class="sum">${esc(it.summary || (it.enriched ? 'No AI summary yet.' : 'AI is organising this…'))}</div>
+    ${it.caption ? `<details class="cap"><summary>Caption</summary><p>${esc(it.caption)}</p></details>` : ''}
     <label>${it.kind === 'note' || it.kind === 'quote' ? 'Text' : 'Your note'}<textarea id="eText">${esc(it.kind === 'note' || it.kind === 'quote' ? it.text : it.note)}</textarea></label>
     <label>Tags, comma separated<input id="eTags" value="${esc((it.tags || []).join(', '))}"></label>
     <div class="row mute" style="font-size:13px">Saved ${new Date(it.created_at).toLocaleString()}${it.color_name ? ` · <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${COLORS[it.color_name] || '#888'}"></span> ${esc(it.color_name)}` : ''}</div>
-    <div class="row">
+    <div class="row actions">
       <button class="ghost" id="ePin">${it.pinned ? '★ Unpin' : '☆ Top of mind'}</button>
       <button class="ghost" id="eAI">Re-tag with AI</button>
       ${it.text || it.url ? '<button class="ghost" id="eCopy">Copy</button>' : ''}
@@ -282,6 +305,7 @@ function toast(msg, undo) { $('#toastMsg').textContent = msg; $('#toastBtn').hid
 
 /* ---------------- events ---------------- */
 function bind() {
+  addEventListener('scroll', () => $('.topbar')?.classList.toggle('scrolled', scrollY > 4), { passive: true });
   const inp = $('#inp');
   const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(200, inp.scrollHeight) + 'px'; };
   inp.addEventListener('input', grow);
